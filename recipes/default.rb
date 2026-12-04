@@ -1,59 +1,71 @@
-# rhel6
-if node['platform_family'] == 'rhel' && node['platform_version'].match(/6.*/)
+# rhel 6 / 7
+if node['platform_family'] == 'rhel' && node['platform_version'] =~ /^[67]\./
+  el_version   = node['platform_version'].split('.').first
+  gpg_key_id   = '3812E46CD5C4E4A6'
+  gpg_key_url  = "https://dl.deceptionlogic.net/public/deception-agent/cfg/gpg/gpg.#{gpg_key_id}.key"
+  gpg_key_path = '/etc/pki/rpm-gpg/RPM-GPG-KEY-deception-agent'
+  repo_staging = ::File.join(Chef::Config[:file_cache_path], 'deception-logic-deception-agent.repo')
+  repo_path    = '/etc/yum.repos.d/deception-logic-deception-agent.repo'
+
   package 'yum-utils'
   package 'pygpgme'
-  package 'wget'
+  package 'gnupg2'
 
-  execute 'add_gpg_key' do
-    command "/bin/rpm --import 'https://dl.deceptionlogic.net/public/deception-agent/cfg/gpg/gpg.3812E46CD5C4E4A6.key'"
-  end
-  execute 'retrieve_repo' do
-    command "/usr/bin/wget -q 'https://dl.deceptionlogic.net/public/deception-agent/cfg/setup/config.rpm.txt?codename=6&distro=el' -O /tmp/deception-logic-deception-agent.repo"
-  end
-  execute  'add repo' do
-    command '/usr/bin/yum-config-manager --add-repo /tmp/deception-logic-deception-agent.repo'
-  end
-  execute  'install deception-agent' do
-    command '/usr/bin/yum install -y --nogpgcheck deception-agent'
-  end
-
-  directory '/etc/deceptionlogic/' do
-    path '/etc/deceptionlogic/'
+  remote_file gpg_key_path do
+    source gpg_key_url
     owner 'root'
     group 'root'
-    mode '0755'
+    mode '0644'
   end
 
-  template 'deception-agent configuration file' do
-    source 'agent.conf.erb'
-    path "/etc/deceptionlogic/agent.conf"
-    owner 'root'
-    group 'root'
+  # Only trust the key file if it contains exactly the expected key.
+  execute 'verify_gpg_key' do
+    command <<-CMD
+      set -e
+      out=$(gpg --batch --quiet --with-colons --with-fingerprint '#{gpg_key_path}' 2>/dev/null)
+      [ "$(echo "$out" | grep -c '^pub:')" -eq 1 ]
+      echo "$out" | grep -Eq '^fpr:+[0-9A-F]*#{gpg_key_id}:'
+    CMD
   end
-
-  service 'deception-agent' do
-    action [:enable,:start]
-  end
-
-end
-
-# rhel7
-if node['platform_family'] == 'rhel' && node['platform_version'].match(/7.*/)
-  package 'yum-utils'
-  package 'pygpgme'
-  package 'wget'
 
   execute 'add_gpg_key' do
-    command "/usr/bin/rpm --import 'https://dl.deceptionlogic.net/public/deception-agent/cfg/gpg/gpg.3812E46CD5C4E4A6.key'"
+    command "/bin/rpm --import '#{gpg_key_path}'"
+    not_if "/bin/rpm -q gpg-pubkey-#{gpg_key_id[-8..-1].downcase}"
   end
-  execute 'retrieve_repo' do
-    command "/usr/bin/wget -q 'https://dl.deceptionlogic.net/public/deception-agent/cfg/setup/config.rpm.txt?codename=7&distro=el' -O /tmp/deception-logic-deception-agent.repo"
+
+  remote_file repo_staging do
+    source "https://dl.deceptionlogic.net/public/deception-agent/cfg/setup/config.rpm.txt?codename=#{el_version}&distro=el"
   end
-  execute  'add repo' do
-    command '/usr/bin/yum-config-manager --add-repo /tmp/deception-logic-deception-agent.repo'
+
+  # Install the repo with package signature checking enforced and the
+  # signing key pinned to the verified local copy.
+  ruby_block 'add_repo' do
+    block do
+      out = []
+      in_gpgkey = false
+      ::File.readlines(repo_staging).each do |line|
+        if in_gpgkey && line =~ /^\s+\S/
+          next
+        end
+        in_gpgkey = false
+        if line =~ /^\s*gpgkey\s*=/
+          in_gpgkey = true
+          next
+        end
+        next if line =~ /^\s*gpgcheck\s*=/
+        out << line.rstrip
+        if line =~ /^\s*\[.+\]\s*$/
+          out << 'gpgcheck=1'
+          out << "gpgkey=file://#{gpg_key_path}"
+        end
+      end
+      raise "No repository sections found in #{repo_staging}" unless out.include?('gpgcheck=1')
+      ::File.open(repo_path, 'w', 0644) { |f| f.puts(out) }
+    end
   end
-  execute  'install deception-agent' do
-    command '/usr/bin/yum install -y --nogpgcheck deception-agent'
+
+  execute 'install deception-agent' do
+    command '/usr/bin/yum install -y deception-agent'
   end
 
   directory '/etc/deceptionlogic/' do
