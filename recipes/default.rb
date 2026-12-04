@@ -80,6 +80,7 @@ if node['platform_family'] == 'rhel' && node['platform_version'] =~ /^[67]\./
     path "/etc/deceptionlogic/agent.conf"
     owner 'root'
     group 'root'
+    mode '0600'
   end
 
   service 'deception-agent' do
@@ -121,6 +122,7 @@ if node['platform'] == 'debian' && node['platform_version'].match(/8.*/)
     path "/etc/deceptionlogic/agent.conf"
     owner 'root'
     group 'root'
+    mode '0600'
   end
 
   service 'deception-agent' do
@@ -162,6 +164,7 @@ if node['platform'] == 'debian' && node['platform_version'].match(/9.*/)
     path "/etc/deceptionlogic/agent.conf"
     owner 'root'
     group 'root'
+    mode '0600'
   end
 
   service 'deception-agent' do
@@ -204,6 +207,7 @@ if node['platform'] == 'ubuntu' && node['platform_version'] == '14.04'
     path "/etc/deceptionlogic/agent.conf"
     owner 'root'
     group 'root'
+    mode '0600'
   end
 
   service 'deception-agent' do
@@ -246,6 +250,7 @@ if node['platform'] == 'ubuntu' && node['platform_version'] == '16.04'
     path "/etc/deceptionlogic/agent.conf"
     owner 'root'
     group 'root'
+    mode '0600'
   end
 
   service 'deception-agent' do
@@ -288,6 +293,7 @@ if node['platform'] == 'ubuntu' && node['platform_version'] == '17.10'
     path "/etc/deceptionlogic/agent.conf"
     owner 'root'
     group 'root'
+    mode '0600'
   end
 
   service 'deception-agent' do

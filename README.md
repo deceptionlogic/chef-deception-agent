@@ -1,3 +1,5 @@
+> **Archived: no longer maintained; use the agent's auto config instead**
+
 # Example Chef Recipe for Deception Logic
 
 ## Configuration
